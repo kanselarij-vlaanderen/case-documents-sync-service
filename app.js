@@ -12,9 +12,14 @@ const CRON_PATTERN = process.env.CRON_PATTERN || '0 0 * * *';
 cron.schedule(CRON_PATTERN, async () => {
   try {
     console.log(`[cron] Running case-documents sync (pattern: ${CRON_PATTERN})...`);
-    await syncAllCaseDocs();
-    console.log('[cron] Case-documents sync completed.');
+    const response = await fetch('http://localhost/run', { method: 'POST' });
+    if (response.ok) {
+      console.log('[cron] Case-documents sync completed.');
+    } else {
+      throw new Error(`POST /run responded with status ${response.status}`);
+    }
   } catch (err) {
+    console.error('[cron] Case-documents sync failed:', err);
     console.trace(err);
   }
 });
