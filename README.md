@@ -59,5 +59,3 @@ Internal endpoint for receiving deltas from the [delta-notifier](https://github.
 Runs a full sync on demand, the same one the cron job runs according to `CRON_PATTERN`. For each type in `WATCH_TYPES` it adds the documents that are related to an entity of that type, but missing from the entity's case. This catches up on deltas the service missed. Only the kanselarij graph is synced and nothing gets removed from a case.
 
 Returns `200` when the sync has completed. As this can take a while on a large dataset, the response is only sent afterward.
-
-`CRON_PATTERN` is evaluated in the container's timezone, not UTC. The cron job calls `POST /run` on the service itself rather than invoking the sync directly, so the endpoint and the scheduled sync always run identical logic.
