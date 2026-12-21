@@ -67,6 +67,15 @@ app.post('/delta', bodyParser.json({ limit: ALLOWED_DELTA_SIZE }), async (req, r
         }
       }
     }
+
+    const subcaseMovementDeltas = deltaUtil.filterByPredicate([...insertionDeltas, ...deletionDeltas], ['https://data.vlaanderen.be/ns/dossier#doorloopt']);
+    const caseUris = deltaUtil.uniqueSubjects(subcaseMovementDeltas);
+    if (caseUris.length) {
+      console.log(`Received deltas for ${caseUris.length} case(s) whose documents need updates.`);
+      for (const caseUri of caseUris) {
+        await syncCaseDocuments(caseUri);
+      }
+    }
   }
 });
 

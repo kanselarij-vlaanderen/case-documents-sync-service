@@ -27,18 +27,10 @@ const WATCH_TYPES = [
 
 const UPDATEABLE_PREDICATES = WATCH_TYPES.map(t => t.predicateToDoc.uri);
 
-// A change on one of these predicates means an entity of the mapped type was
-// moved to another case, which may leave documents behind on the case it came
-// from. Only moves trigger removals of case documents.
-const MOVE_PREDICATES = {
-  'https://data.vlaanderen.be/ns/dossier#doorloopt': 'http://data.vlaanderen.be/ns/besluit#Agendapunt'
-};
-
 export {
   ALLOWED_DELTA_SIZE,
   CRON_PATTERN,
   GRAPH,
   WATCH_TYPES,
-  UPDATEABLE_PREDICATES,
-  MOVE_PREDICATES
+  UPDATEABLE_PREDICATES
 };
