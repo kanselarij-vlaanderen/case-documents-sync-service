@@ -1,9 +1,7 @@
 const ALLOWED_DELTA_SIZE = process.env.ALLOWED_DELTA_SIZE || '100mb';
+const CRON_PATTERN = process.env.CRON_PATTERN || '0 * * * *';
 
 const GRAPH = 'http://mu.semte.ch/graphs/organizations/kanselarij';
-
-const CASE_TYPE = 'https://data.vlaanderen.be/ns/dossier#Dossier';
-const CASE_DOC_PREDICATE = 'https://data.vlaanderen.be/ns/dossier#Dossier.bestaatUit';
 
 const WATCH_TYPES = [
   {
@@ -29,11 +27,18 @@ const WATCH_TYPES = [
 
 const UPDATEABLE_PREDICATES = WATCH_TYPES.map(t => t.predicateToDoc.uri);
 
+// A change on one of these predicates means an entity of the mapped type was
+// moved to another case, which may leave documents behind on the case it came
+// from. Only moves trigger removals of case documents.
+const MOVE_PREDICATES = {
+  'https://data.vlaanderen.be/ns/dossier#doorloopt': 'http://data.vlaanderen.be/ns/besluit#Agendapunt'
+};
+
 export {
   ALLOWED_DELTA_SIZE,
+  CRON_PATTERN,
   GRAPH,
-  CASE_TYPE,
-  CASE_DOC_PREDICATE,
   WATCH_TYPES,
-  UPDATEABLE_PREDICATES
+  UPDATEABLE_PREDICATES,
+  MOVE_PREDICATES
 };

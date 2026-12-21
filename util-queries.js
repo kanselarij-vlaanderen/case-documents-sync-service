@@ -1,24 +1,5 @@
-import { query, sparqlEscape, sparqlEscapeUri, update } from 'mu';
+import { sparqlEscape, sparqlEscapeUri, update } from 'mu';
 import groupBy from 'lodash.groupby';
-
-import { parseSparqlResults } from './lib/query-util';
-
-async function subjectIsTypeInGraph (subject, graph, types) {
-  const queryString = `
-SELECT DISTINCT ?type
-WHERE {
-    GRAPH ${sparqlEscapeUri(graph)} {
-        ${sparqlEscapeUri(subject)} a ?type .
-        VALUES ?type {
-            ${types.map(sparqlEscapeUri).join('\n                ')}
-        }
-    }
-}
-  `;
-  const result = await query(queryString, { sudo: true });
-  const parsedResults = parseSparqlResults(result);
-  return parsedResults.length ? parsedResults[0].type : null;
-}
 
 function graphStatementsFromQuads (quads) {
   const quadsByGraph = groupBy(quads, q => q.graph.value);
@@ -64,7 +45,6 @@ INSERT DATA {
 }
 
 export {
-  subjectIsTypeInGraph,
   deleteQuads,
   insertQuads
 };
