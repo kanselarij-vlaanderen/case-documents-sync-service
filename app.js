@@ -56,7 +56,8 @@ app.post('/delta', bodyParser.json({ limit: ALLOWED_DELTA_SIZE }), async (req, r
   const deletionDeltas = req.body.flatMap(d => d.deletes);
   if (insertionDeltas.length || deletionDeltas.length) {
     for (const { type, predicateToDoc } of WATCH_TYPES) {
-      const subjectUris = deltaUtil.uniqueSubjects(deltaUtil.filterByPredicate(insertionDeltas, [predicateToDoc.uri]));
+      const documentDeltas = deltaUtil.filterByPredicate([...insertionDeltas, ...deletionDeltas], [predicateToDoc.uri]);
+      const subjectUris = deltaUtil.uniqueSubjects(documentDeltas);
       if (subjectUris.length) {
         console.log(`Received deltas for ${subjectUris.length} ${type} subject(s) that need updates in their case.`);
         for (const subjectUri of subjectUris) {
