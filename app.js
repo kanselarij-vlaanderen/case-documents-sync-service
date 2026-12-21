@@ -7,7 +7,7 @@ import { subjectIsTypeInGraph } from './util-queries';
 import { syncDocsForSubjectInGraph, syncAllCaseDocs } from './case-doc-queries';
 import { ALLOWED_DELTA_SIZE, GRAPH, UPDATEABLE_PREDICATES, WATCH_TYPES } from './config';
 
-const CRON_PATTERN = process.env.CRON_PATTERN || '0 0 * * *';
+const CRON_PATTERN = process.env.CRON_PATTERN || '0 * * * *';
 
 cron.schedule(CRON_PATTERN, async () => {
   try {
