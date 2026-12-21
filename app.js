@@ -1,10 +1,42 @@
 import { app, errorHandler } from 'mu';
 import bodyParser from 'body-parser';
+import cron from 'node-cron';
 
 import * as deltaUtil from './lib/delta-util';
 import { subjectIsTypeInGraph } from './util-queries';
-import { syncDocsForSubjectInGraph, syncDocsForCase } from './case-doc-queries';
+import { syncDocsForSubjectInGraph, syncAllCaseDocs } from './case-doc-queries';
 import { ALLOWED_DELTA_SIZE, GRAPH, UPDATEABLE_PREDICATES, WATCH_TYPES } from './config';
+
+const CRON_PATTERN = process.env.CRON_PATTERN || '0 * * * *';
+
+cron.schedule(CRON_PATTERN, async () => {
+  try {
+    console.log(`[cron] Running case-documents sync (pattern: ${CRON_PATTERN})...`);
+    const response = await fetch('http://localhost/run', { method: 'POST' });
+    if (response.ok) {
+      console.log('[cron] Case-documents sync completed.');
+    } else {
+      throw new Error(`POST /run responded with status ${response.status}`);
+    }
+  } catch (err) {
+    console.error('[cron] Case-documents sync failed:', err);
+    console.trace(err);
+  }
+});
+
+app.post('/run', async (req, res, next) => {
+  try {
+    console.log('Running case-documents sync...');
+    await syncAllCaseDocs();
+    console.log('Case-documents sync completed.');
+    return res.status(200).send({ message: 'Case-documents sync completed.' });
+  } catch (err) {
+    console.trace(err);
+    const error = new Error(err.message || 'Something went wrong while running case-documents sync.');
+    error.status = 500;
+    return next(error);
+  }
+});
 
 app.post('/delta', bodyParser.json({ limit: ALLOWED_DELTA_SIZE }), async (req, res) => {
   res.status(202).end();
@@ -27,27 +59,6 @@ app.post('/delta', bodyParser.json({ limit: ALLOWED_DELTA_SIZE }), async (req, r
     if (await subjectIsTypeInGraph(subjectUri, GRAPH, [subjectType])) {
       await syncDocsForSubjectInGraph(d.subject.value, subjectType, GRAPH);
     }
-  }
-});
-
-/**
- * The automatic delta processing should cover most of the syncing if case documents
- * this route can be called manually for actions where the sync doesn't work
- * Like moving subcases between cases.
- * We need to remove documents from the old case and add to the new case
- */
-app.post('/cases/:id/sync', async (req, res, next) => {
-  try {
-    const caseId = req.params.id;
-    if (!caseId) {
-      return next({ message: 'Path parameter case ID was not set, cannot proceed', status: 400 });
-    }
-    await syncDocsForCase(caseId);
-    return res.status(201).send();
-  } catch(e) {
-    console.log('could not sync case documents');
-    console.trace(e);
-    return next({ message: e.message, status: 500 });
   }
 });
 

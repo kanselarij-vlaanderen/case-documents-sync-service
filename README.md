@@ -4,7 +4,12 @@ In practice however, it is currently desired that new documents can be added dir
 Keeping the case's documents "in sync" each time the documents in a related entity gets updated, is difficult to fully cover in the fronted. This service listens to changes in the relationships to documents through [delta's](https://github.com/mu-semtech/delta-notifier) and updates the case's documents accordingly.
 
 ## Configuration
-All configuration is hard-coded in `config.js`.
+The watched types and their paths to the case are hard-coded in `config.js`. The following environment variables can be set on the service:
+
+| Variable             | Description                                                                                  | Default     |
+|----------------------|----------------------------------------------------------------------------------------------|-------------|
+| `ALLOWED_DELTA_SIZE` | Maximum body size accepted on `POST /delta`                                                  | `100mb`     |
+| `CRON_PATTERN`       | [Cron pattern](https://github.com/node-cron/node-cron#cron-syntax) for the scheduled full sync | `0 * * * *` |
 
 Use following snippet in delta-notifier config:
 ```js
@@ -29,7 +34,7 @@ Use following snippet in delta-notifier config:
   match: {
     predicate: {
       type: 'uri',
-      value: 'http://mu.semte.ch/vocabularies/ext/bevatDocumentversie' // Will get changed in future model refactoring
+      value: 'http://www.w3.org/ns/prov#generated'
     }
   },
   callback: {
@@ -44,22 +49,22 @@ Use following snippet in delta-notifier config:
 }
 ```
 
-Add rules to the `dispatcher.ex` to dispatch requests to the case documents sync service.
-
-```ex
-post "/case-documents-sync/cases/:case_id/sync" do
-  Proxy.forward conn, [], "http://case-documents-sync/cases/" <> case_id <> "/sync"
-end
-```
-
 ## Available endpoints
 
 #### POST /delta
 
 Internal endpoint for receiving deltas from the [delta-notifier](https://github.com/mu-semtech/delta-notifier)
 
-#### POST /cases/id/sync
+#### POST /cases/:id/sync
 
-endpoint to manually trigger a sync of case documents in cases where the deltas are not enough.
-Example: When documents are no longer part of a case when the subcase and its documents has moved
-to a different case.
+Endpoint to manually trigger a sync of the documents of one case, identified by its `mu:uuid`.
+
+Use it when deltas are not enough, for example when a subcase and its documents have moved to a different case.
+
+Returns `204` with an empty body when the case was found and synced, `404` when no case with that ID exists, and `500` when the sync fails.
+
+#### POST /run
+
+Runs a full sync on demand, the same one the cron job runs according to `CRON_PATTERN`. It re-syncs every case whose documents are out of sync with the entities related to it, and leaves cases that are already in sync alone. This catches up on deltas the service missed.
+
+Returns `200` when the sync has completed. As this can take a while on a large dataset, the response is only sent afterward.
