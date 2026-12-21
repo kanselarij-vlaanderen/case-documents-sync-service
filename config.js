@@ -25,12 +25,9 @@ const WATCH_TYPES = [
   }
 ];
 
-const UPDATEABLE_PREDICATES = WATCH_TYPES.map(t => t.predicateToDoc.uri);
-
 export {
   ALLOWED_DELTA_SIZE,
   CRON_PATTERN,
   GRAPH,
-  WATCH_TYPES,
-  UPDATEABLE_PREDICATES
+  WATCH_TYPES
 };
