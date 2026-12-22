@@ -1,5 +1,4 @@
-import { querySudo, updateSudo } from '@lblod/mu-auth-sudo';
-import { sparqlEscape, sparqlEscapeUri } from 'mu';
+import { query, sparqlEscape, sparqlEscapeUri, update } from 'mu';
 import groupBy from 'lodash.groupby';
 
 import { parseSparqlResults } from './lib/query-util';
@@ -16,12 +15,12 @@ WHERE {
     }
 }
   `;
-  const result = await querySudo(queryString);
+  const result = await query(queryString, { sudo: true });
   const parsedResults = parseSparqlResults(result);
   return parsedResults.length ? parsedResults[0].type : null;
 }
 
-function graphStatementsFromQuads (quads, graph) {
+function graphStatementsFromQuads (quads) {
   const quadsByGraph = groupBy(quads, q => q.graph.value);
   let graphStatements = '';
   for (const [graph, triples] of Object.entries(quadsByGraph)) {
@@ -43,7 +42,7 @@ async function deleteQuads (quads) {
 DELETE DATA {
     ${graphStatements}
 }`;
-    const result = await updateSudo(queryString);
+    const result = await update(queryString, { sudo: true });
     return result;
   } else {
     return null;
@@ -57,14 +56,14 @@ async function insertQuads (quads) {
 INSERT DATA {
     ${graphStatements}
 }`;
-    const result = await updateSudo(queryString);
+    const result = await update(queryString, { sudo: true });
     return result;
   } else {
     return null;
   }
 }
 
-module.exports = {
+export {
   subjectIsTypeInGraph,
   deleteQuads,
   insertQuads
