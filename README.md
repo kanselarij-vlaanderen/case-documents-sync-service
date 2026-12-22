@@ -46,16 +46,46 @@ Use following snippet in delta-notifier config:
     gracePeriod: 5000,
     ignoreFromSelf: true
   }
+}},
+{
+  match: {
+    predicate: {
+      type: 'uri',
+      value: 'https://data.vlaanderen.be/ns/dossier#doorloopt'
+    }
+  },
+  callback: {
+    url: 'http://case-documents-sync/delta',
+    method: 'POST'
+  },
+  options: {
+    resourceFormat: 'v0.0.1',
+    gracePeriod: 5000,
+    ignoreFromSelf: true
+  }
+}
 ```
 
 ## Available endpoints
 
 #### POST /delta
 
-Internal endpoint for receiving deltas from the [delta-notifier](https://github.com/mu-semtech/delta-notifier)
+Internal endpoint for receiving deltas from the [delta-notifier](https://github.com/mu-semtech/delta-notifier). Answers `202` immediately and processes the message afterwards.
+
+A document linked to an agenda-item or an `Indieningsactiviteit` is added to the case of that entity if it is not there yet.
+
+Documents are only removed from a case when an entity **moves** to another case (a `dossier:doorloopt` change). Linking and unlinking a document alone never removes it from the case, so a missed or reordered delta cannot make a case lose documents.
+
+#### POST /cases/:id/sync
+
+Endpoint to manually trigger a sync of the documents of one case, identified by its `mu:uuid`. Documents that no longer belong to the case are removed and missing documents are added.
+
+Use it when deltas are not enough, for example after moving a subcase and its documents to a different case.
+
+Returns `204` with an empty body when the case was found and synced, `404` when no case with that ID exists, and `500` when the sync fails.
 
 #### POST /run
 
-Runs a full sync on demand, the same one the cron job runs according to `CRON_PATTERN`. For each type in `WATCH_TYPES` it adds the documents that are related to an entity of that type, but missing from the entity's case. This catches up on deltas the service missed. Only the kanselarij graph is synced and nothing gets removed from a case.
+Runs a full sync on demand, the same one the cron job runs according to `CRON_PATTERN`. It re-syncs every case whose documents are out of sync with the entities related to it, and leaves cases that are already in sync alone. This adds missing documents and removes documents that no longer belong to the case. It catches up on deltas the service missed.
 
 Returns `200` when the sync has completed. As this can take a while on a large dataset, the response is only sent afterward.

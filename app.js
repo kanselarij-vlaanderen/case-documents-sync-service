@@ -3,11 +3,8 @@ import bodyParser from 'body-parser';
 import cron from 'node-cron';
 
 import * as deltaUtil from './lib/delta-util';
-import { subjectIsTypeInGraph } from './util-queries';
-import { syncDocsForSubjectInGraph, syncAllCaseDocs } from './case-doc-queries';
-import { ALLOWED_DELTA_SIZE, GRAPH, UPDATEABLE_PREDICATES, WATCH_TYPES } from './config';
-
-const CRON_PATTERN = process.env.CRON_PATTERN || '0 * * * *';
+import { findCaseByUuid, findRelatedCaseForSubject, syncCaseDocuments, syncOutdatedCaseDocuments } from './case-doc-queries';
+import { ALLOWED_DELTA_SIZE, CRON_PATTERN, WATCH_TYPES } from './config';
 
 cron.schedule(CRON_PATTERN, async () => {
   try {
@@ -19,7 +16,7 @@ cron.schedule(CRON_PATTERN, async () => {
       throw new Error(`POST /run responded with status ${response.status}`);
     }
   } catch (err) {
-    console.error('[cron] Case-documents sync failed:', err);
+    console.error(`[cron] Case-documents sync failed:`, err);
     console.trace(err);
   }
 });
@@ -27,7 +24,7 @@ cron.schedule(CRON_PATTERN, async () => {
 app.post('/run', async (req, res, next) => {
   try {
     console.log('Running case-documents sync...');
-    await syncAllCaseDocs();
+    await syncOutdatedCaseDocuments();
     console.log('Case-documents sync completed.');
     return res.status(200).send({ message: 'Case-documents sync completed.' });
   } catch (err) {
@@ -38,26 +35,47 @@ app.post('/run', async (req, res, next) => {
   }
 });
 
+app.post('/cases/:id/sync', async (req, res, next) => {
+  try {
+    const caseUri = await findCaseByUuid(req.params.id);
+    if (caseUri) {
+      await syncCaseDocuments(caseUri);
+      return res.status(204).send();
+    } else {
+      return next({ message: `No case found with ID ${req.params.id}`, status: 404 });
+    }
+  } catch (err) {
+    console.trace(err);
+    return next({ message: err.message, status: 500 });
+  }
+});
+
 app.post('/delta', bodyParser.json({ limit: ALLOWED_DELTA_SIZE }), async (req, res) => {
   res.status(202).end();
-  const insertionDeltas = deltaUtil.insertionDeltas(req.body);
-  const deletionDeltas = deltaUtil.deletionDeltas(req.body);
+  const insertionDeltas = req.body.flatMap(d => d.inserts);
+  const deletionDeltas = req.body.flatMap(d => d.deletes);
   if (insertionDeltas.length || deletionDeltas.length) {
-    console.debug(`Received deltas (${insertionDeltas.length + deletionDeltas.length} total)`);
-  } else {
-    return; // Empty delta message received on startup?
-  }
+    for (const { type, predicateToDoc } of WATCH_TYPES) {
+      const documentDeltas = deltaUtil.filterByPredicate([...insertionDeltas, ...deletionDeltas], [predicateToDoc.uri]);
+      const subjectUris = deltaUtil.uniqueSubjects(documentDeltas);
+      if (subjectUris.length) {
+        console.log(`Received deltas for ${subjectUris.length} ${type} subject(s) that need updates in their case.`);
+        for (const subjectUri of subjectUris) {
+          const caseUri = await findRelatedCaseForSubject(subjectUri, type);
+          if (caseUri) {
+            await syncCaseDocuments(caseUri);
+          }
+        }
+      }
+    }
 
-  // UPDATES in group path (entities need graph-moving)
-  const pathUpdates = deltaUtil.filterByPredicate(insertionDeltas, UPDATEABLE_PREDICATES);
-  if (pathUpdates.length) {
-    console.log(`Received deltas for ${pathUpdates.length} document-relations that need updates in their case as well.`);
-  }
-  for (const d of pathUpdates) {
-    const subjectUri = d.subject.value;
-    const subjectType = WATCH_TYPES.find(t => t.predicateToDoc.uri === d.predicate.value).type;
-    if (await subjectIsTypeInGraph(subjectUri, GRAPH, [subjectType])) {
-      await syncDocsForSubjectInGraph(d.subject.value, subjectType, GRAPH);
+    const subcaseMovementDeltas = deltaUtil.filterByPredicate([...insertionDeltas, ...deletionDeltas], ['https://data.vlaanderen.be/ns/dossier#doorloopt']);
+    const caseUris = deltaUtil.uniqueSubjects(subcaseMovementDeltas);
+    if (caseUris.length) {
+      console.log(`Received deltas for ${caseUris.length} case(s) whose documents need updates.`);
+      for (const caseUri of caseUris) {
+        await syncCaseDocuments(caseUri);
+      }
     }
   }
 });
